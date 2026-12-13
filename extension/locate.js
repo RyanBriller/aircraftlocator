@@ -175,16 +175,24 @@
       const header=document.createElement('header');
       const title=document.createElement('strong');
       const external=document.createElement('a');external.textContent='Open tab';external.target='_blank';external.rel='noopener noreferrer';external.referrerPolicy='no-referrer';
+      const refresh=document.createElement('button');refresh.type='button';refresh.textContent='Refresh';refresh.title='Reload just this map';
       const close=document.createElement('button');close.type='button';close.textContent='Close';
       const frame=document.createElement('iframe');frame.referrerPolicy='no-referrer';frame.setAttribute('allow','geolocation \'none\'; camera \'none\'; microphone \'none\'');
       const footer=document.createElement('footer');footer.hidden=true;
-      header.append(title,external,close);panel.append(header,frame,footer);shadow.append(style,panel);
+      header.append(title,refresh,external,close);panel.append(header,frame,footer);shadow.append(style,panel);
       for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','auxclick','dblclick','keydown','keyup'])host.addEventListener(type,e=>e.stopPropagation());
       const state={host,frame,title,external,close,trigger,tail:null};
       const dismiss=()=>{host.remove();if(state.trigger?.isConnected)state.trigger.focus();overlay=null;};
       close.addEventListener('click',dismiss);
+      refresh.addEventListener('click',()=>{
+        // Recreate the cross-origin frame, even if its renderer has stalled.
+        // This works without the extension service worker or touching FSP.
+        const replacement=state.frame.cloneNode(false);
+        state.frame.replaceWith(replacement);
+        state.frame=replacement;
+        footer.hidden=true;
+      });
       shadow.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss();}});
-      external.addEventListener('click',e=>{if(e.button!==0||!e.isTrusted)return;e.preventDefault();chrome.runtime.sendMessage({type:'rmfs-locate-open',tail:state.tail,background:e.ctrlKey||e.metaKey}).catch(()=>{footer.hidden=false;footer.textContent='Could not open a tab. Reload the extension and refresh FSP.';});});
       document.documentElement.append(host);overlay=state;
     }
     overlay.trigger=trigger;overlay.title.textContent=tail;overlay.external.href=locateUrl(tail);overlay.frame.title='ADS-B Exchange map for '+tail;

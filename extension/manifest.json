@@ -2,11 +2,19 @@
   "manifest_version": 3,
   "name": "RMFS Locate",
   "description": "Open ADS-B Exchange for an aircraft from the Flight Schedule Pro calendar.",
-  "version": "0.1.0",
-  "content_scripts": [{
-    "matches": ["https://app.flightschedulepro.com/*"],
-    "js": ["locate.js"],
-    "css": ["locate.css"],
-    "run_at": "document_idle"
-  }]
+  "version": "0.1.1",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://app.flightschedulepro.com/*"
+      ],
+      "js": [
+        "locate.js"
+      ],
+      "css": [
+        "locate.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }

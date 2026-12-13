@@ -27,3 +27,6 @@ a[data-rmfs-locate]:focus-visible { outline: 2px solid #2872a1; outline-offset: 
 @media (prefers-color-scheme: dark) {
   a[data-rmfs-locate] { color: #70b5df; }
 }
+[data-rmfs-pin-layer] {position:fixed;inset:0;z-index:900;pointer-events:none;}
+[data-rmfs-pin-layer] a[data-rmfs-locate] {position:absolute;pointer-events:auto;margin:0!important;}
+[data-rmfs-pin-space] {padding-inline-end:19px !important;}

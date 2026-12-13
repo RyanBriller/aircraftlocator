@@ -7,9 +7,8 @@
   const excluded = 'nav,form,aside,input,textarea,select,[contenteditable="true"],script,style,[role="menu"],[role="dialog"],[hidden],[aria-hidden="true"],.fc-event,.k-event,.e-appointment,.dx-scheduler-appointment,.rbc-event,[data-testid*="reservation-card" i],'+selector;
   const interactive = 'a,button,[role="button"],[role="link"]';
   const tailOnly = /^N(?=[A-Z0-9]{1,5}$)[1-9][0-9]{0,4}[A-HJ-NP-Z]{0,2}$/;
-  const known = new WeakMap();
-  const ownedSuffixes = new WeakSet();
-  const installed = new WeakMap();
+  const overlays = new WeakMap();
+  const spaceAttr = "data-rmfs-pin-space";
   const clean = value => String(value ?? '').replace(/\s+/g, ' ').trim();
   const routeTest = loc => /(?:^|[\/#?=&])(?:schedule|calendar|scheduler)(?:$|[\/#?=&-])/i.test(loc.pathname + loc.search + loc.hash);
   function matchTail(raw, inHeader) {
@@ -40,25 +39,63 @@
     // have a rendered rectangle at the instant it is discovered.
     return style.visibility!=='hidden'&&style.display!=='none';
   }
-  function detach(link) {
-    const s=known.get(link);
-    if(s?.suffix?.parentNode) {
-      // Put the original text back when leaving the calendar. If FSP has
-      // already rewritten the original text node, keep its new text intact.
-      if(s.node.parentNode===s.suffix.parentNode&&s.node.nodeValue===s.prefix) s.node.nodeValue+=s.suffix.nodeValue;
-      s.suffix.remove();
+  function layerFor(doc){
+    let state=overlays.get(doc);
+    if(!state){
+      const layer=doc.createElement('div');
+      layer.setAttribute('data-rmfs-pin-layer','');
+      state={layer,pins:new Map(),spaces:new Set()};
+      overlays.set(doc,state);
     }
-    installed.get(link.ownerDocument)?.delete(link);
-    link.remove();
+    if(!state.layer.isConnected)doc.body.append(state.layer);
+    return state;
   }
-  function add(doc,node,m) {
+  function clear(state){
+    if(!state)return;
+    for(const e of state.spaces)e.removeAttribute(spaceAttr);
+    state.spaces.clear();
+    state.pins.clear();
+    state.layer.remove();
+  }
+  function placement(doc,n,hit,group){
+    const p=n.parentElement, view=doc.defaultView;
+    const range=doc.createRange();
+    if(typeof range.setStart!=='function'||typeof range.getBoundingClientRect!=='function')return null;
+    range.setStart(n,hit.start);range.setEnd(n,hit.end);
+    const r=range.getBoundingClientRect();
+    if(!r.width||!r.height)return null;
+    let leftLimit=0,rightLimit=view.innerWidth,topLimit=0,bottomLimit=view.innerHeight;
+    for(let e=p;e&&e!==doc.body;e=e.parentElement){
+      const st=view.getComputedStyle(e);
+      if(!/(auto|scroll|hidden|clip)/.test(st.overflowX+' '+st.overflowY))continue;
+      const eb=e.getBoundingClientRect();
+      if(/(auto|scroll|hidden|clip)/.test(st.overflowX)){leftLimit=Math.max(leftLimit,eb.left);rightLimit=Math.min(rightLimit,eb.right);}
+      if(/(auto|scroll|hidden|clip)/.test(st.overflowY)){topLimit=Math.max(topLimit,eb.top);bottomLimit=Math.min(bottomLimit,eb.bottom);}
+    }
+    if(r.right<leftLimit||r.left>rightLimit||r.bottom<=topLimit||r.top>=bottomLimit)return null;
+    let x=r.right+3;
+    const standalone=clean(n.nodeValue).toUpperCase()===hit.tail;
+    // When the model shares the same text node, don't cover those letters.
+    // Use the resource-label gutter if present, otherwise use an end gap.
+    if(!standalone){
+      const end=group.getBoundingClientRect().right;
+      const text=doc.createRange();text.selectNodeContents(n);
+      const textEnd=text.getBoundingClientRect().right;
+      x=textEnd+3;
+      if(end>=textEnd+20)x=end-17;
+    }
+    const y=r.top+(r.height-16)/2;
+    if(x<leftLimit||x+16>rightLimit||y<topLimit||y+16>bottomLimit)return null;
+    return {x,y};
+  }
+  function add(doc,tail) {
     const link=doc.createElement('a');
-    link.setAttribute(badge,m.tail);
-    link.href=locateUrl(m.tail);
+    link.setAttribute(badge,tail);
+    link.href=locateUrl(tail);
     link.target='_blank';
     link.rel='noopener noreferrer';
     link.referrerPolicy='no-referrer';
-    link.title='Locate '+m.tail+' on ADS-B Exchange';
+    link.title='Locate '+tail+' on ADS-B Exchange';
     link.setAttribute('aria-label',link.title+' (new tab)');
     const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg'),pin=doc.createElementNS(ns,'path'),dot=doc.createElementNS(ns,'circle');
     svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
@@ -66,37 +103,13 @@
     dot.setAttribute('cx','12');dot.setAttribute('cy','10');dot.setAttribute('r','2.5');
     svg.append(pin,dot);link.append(svg);
     for(const evt of ['click','auxclick','dblclick','pointerdown','mousedown','touchstart','keydown','keyup']) link.addEventListener(evt,e=>e.stopPropagation());
-    const target=node.parentElement.closest(interactive);
-    const state={node,tail:m.tail,target:null,suffix:null,prefix:null};
-    if(target) {
-      // Browser defaults require the tracking link outside FSP's own control.
-      const outer=target.parentElement?.closest(interactive)||target;
-      outer.after(link);state.target=outer;
-    } else {
-      const raw=node.nodeValue;
-      const parent=node.parentNode;
-      const next=node.nextSibling;
-      if(m.end<raw.length) {
-        state.prefix=raw.slice(0,m.end);
-        state.suffix=doc.createTextNode(raw.slice(m.end));
-        ownedSuffixes.add(state.suffix);
-        node.nodeValue=state.prefix;
-      }
-      parent.insertBefore(link,next);
-      if(state.suffix)parent.insertBefore(state.suffix,next);
-    }
-    known.set(link,state);
-    if(!installed.has(doc))installed.set(doc,new Set());
-    installed.get(doc).add(link);
     return link;
   }
   function scan(doc,loc) {
-    const existing=[...new Set([...(installed.get(doc)??[]),...doc.querySelectorAll(selector)])];
-    // Opening ADS-B Exchange temporarily hides the schedule tab. Its
-    // elements can report no layout while hidden; that is not a row change.
-    if(doc.hidden||doc.visibilityState==='hidden')return existing.filter(x=>x.isConnected).length;
+    const previous=overlays.get(doc);
+    if(doc.hidden||doc.visibilityState==='hidden')return previous?.pins.size??0;
     const route=routeTest(loc), heading=[...doc.querySelectorAll('h1,h2,[role="heading"]')].some(n=>/^(?:flight )?(schedule|calendar)$/i.test(clean(n.textContent)));
-    if(!route&&!heading){existing.forEach(detach);return 0;}
+    if(!route&&!heading){clear(previous);return 0;}
     const calendars=[...doc.querySelectorAll(cal)].filter(el=>!el.closest(excluded));
     // The time grid and sticky aircraft list can be siblings. Finding a
     // scheduler grid is not proof that it contains every resource label.
@@ -107,18 +120,12 @@
       const gridsOutsideMain=calendars.some(grid=>!main.some(area=>area.contains(grid)));
       if(!main.length||gridsOutsideMain) roots.splice(0,roots.length,doc.body);
     }
-    const byNode=new Map();
-    for(const link of existing) {
-      const s=known.get(link);
-      if(!s||!link.isConnected||!s.node.isConnected||(s.target?s.target.nextSibling!==link:s.node.nextSibling!==link)||(s.suffix&&s.node.nodeValue!==s.prefix)){detach(link);continue;}
-      byNode.set(s.node,link);
-    }
     const candidates=new Map();
     for(const root of roots) {
       if(!root.isConnected)continue;
       const walker=doc.createTreeWalker(root,4);
       for(let n=walker.nextNode();n;n=walker.nextNode()){
-        if(ownedSuffixes.has(n)||!n.nodeValue||n.nodeValue.length>200||!/[nN][1-9]/.test(n.nodeValue)||!visible(doc,n))continue;
+        if(!n.nodeValue||n.nodeValue.length>200||!/[nN][1-9]/.test(n.nodeValue)||!visible(doc,n))continue;
         const p=n.parentElement,h=p.closest(header);
         const hit=matchTail(n.nodeValue,Boolean(h));
         if(!hit)continue;
@@ -129,38 +136,44 @@
         if(!claims.has(hit.tail)||claims.get(hit.tail).score<score)claims.set(hit.tail,{n,hit,score});
       }
     }
-    const keep=new Set();
+    const state=layerFor(doc),spaces=new Set(),next=new Map();
     for(const claims of candidates.values()){
-      let hasInteractive=false;
       for(const {n,hit} of claims.values()){
-        if(!n.isConnected)continue;
-        if(n.parentElement.closest(interactive)){if(hasInteractive)continue;hasInteractive=true;}
-        const old=byNode.get(n);
-        if(old&&known.get(old).tail===hit.tail){keep.add(old);continue;}
-        if(old)detach(old);
-        keep.add(add(doc,n,hit));
+        const p=n.parentElement;
+        if(p&&/^(SPAN|B|STRONG)$/.test(p.tagName)&&p.childNodes.length===1&&clean(n.nodeValue).toUpperCase()===hit.tail)spaces.add(p);
       }
     }
-    for(const [node,link] of byNode){
-      if(keep.has(link)||!link.isConnected)continue;
-      const hit=matchTail(node.nodeValue??'',Boolean(node.parentElement?.closest(header)));
-      if(hit?.tail===known.get(link).tail){keep.add(link);continue;}
-      detach(link);
+    for(const prior of state.spaces)if(!spaces.has(prior))prior.removeAttribute(spaceAttr);
+    for(const e of spaces)if(!e.hasAttribute(spaceAttr))e.setAttribute(spaceAttr,'');
+    state.spaces=spaces;
+    for(const [group,claims] of candidates){
+      for(const {n,hit} of claims.values()){
+        if(!n.isConnected)continue;
+        const xy=placement(doc,n,hit,group);
+        if(!xy)continue;
+        const old=state.pins.get(n);
+        const pin=old?.getAttribute(badge)===hit.tail?old:add(doc,hit.tail);
+        if(!pin.isConnected)state.layer.append(pin);
+        pin.style.left=Math.round(xy.x)+'px';pin.style.top=Math.round(xy.y)+'px';
+        next.set(n,pin);
+      }
     }
-    return keep.size;
+    for(const [n,pin] of state.pins)if(next.get(n)!==pin)pin.remove();
+    state.pins=next;
+    return next.size;
   }
   if(typeof module==='object'&&module.exports)module.exports={scan,matchTail,locateUrl,routeTest};
   if(typeof document==='undefined'||!document.body)return;
-  let timer=0,last=location.href;
-  const queue=()=>{if(!timer&&!document.hidden)timer=setTimeout(()=>{timer=0;scan(document,location);},90);};
+  let frame=0,last=location.href;
+  const queue=()=>{if(!frame&&!document.hidden)frame=requestAnimationFrame(()=>{frame=0;scan(document,location);});};
+  const isOwn=n=>n.nodeType===1&&(n.matches?.('[data-rmfs-pin-layer],'+selector)||n.closest?.('[data-rmfs-pin-layer]'));
   const observer=new MutationObserver(records=>{
-    if(records.some(r=>r.type!=='childList'||[...r.removedNodes].some(n=>n.nodeType===1&&installed.get(document)?.has(n))||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType!==1||!n.hasAttribute(badge))))queue();
+    if(records.some(r=>!isOwn(r.target)&&(r.type!=='childList'||[...r.addedNodes,...r.removedNodes].some(n=>!isOwn(n)))))queue();
   });
-  observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-hidden','class']});
+  observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-hidden','class','style']});
   addEventListener('hashchange',queue);addEventListener('popstate',queue);
   addEventListener('focus',queue);addEventListener('pageshow',queue);
   document.addEventListener('visibilitychange',queue);
-  // Capture inner scroll panes as well as document scrolling.
   document.addEventListener('scroll',queue,{capture:true,passive:true});
   addEventListener('resize',queue,{passive:true});
   setInterval(()=>{if(location.href!==last){last=location.href;queue();}},1000);

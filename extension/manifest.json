@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RMFS Locate",
   "description": "Open ADS-B Exchange for an aircraft from the Flight Schedule Pro calendar.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "content_scripts": [
     {
       "matches": [

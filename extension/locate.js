@@ -35,10 +35,10 @@
     const parent=node.parentElement, view=doc.defaultView;
     if(!parent||parent.closest(excluded))return false;
     if(!view?.getComputedStyle)return true;
-    if(view.getComputedStyle(parent).visibility==='hidden')return false;
-    if(parent.getClientRects().length)return true;
-    const range=doc.createRange();range.selectNodeContents(node);
-    return typeof range.getClientRects==='function' && range.getClientRects().length>0;
+    const style=view.getComputedStyle(parent);
+    // Scroll panes virtualize and clip labels. A connected label need not
+    // have a rendered rectangle at the instant it is discovered.
+    return style.visibility!=='hidden'&&style.display!=='none';
   }
   function detach(link) {
     const s=known.get(link);
@@ -98,8 +98,15 @@
     const route=routeTest(loc), heading=[...doc.querySelectorAll('h1,h2,[role="heading"]')].some(n=>/^(?:flight )?(schedule|calendar)$/i.test(clean(n.textContent)));
     if(!route&&!heading){existing.forEach(detach);return 0;}
     const calendars=[...doc.querySelectorAll(cal)].filter(el=>!el.closest(excluded));
-    const roots=calendars.length?calendars.filter(el=>!calendars.some(other=>other!==el&&other.contains(el))):[...doc.querySelectorAll('main,[role="main"],#schedule,#calendar')];
-    if(!roots.length&&route&&doc.body)roots.push(doc.body);
+    // The time grid and sticky aircraft list can be siblings. Finding a
+    // scheduler grid is not proof that it contains every resource label.
+    const main=[...doc.querySelectorAll('main,[role="main"],#schedule,#calendar')];
+    const scopes=[...new Set([...main,...calendars])];
+    const roots=scopes.filter(el=>!scopes.some(other=>other!==el&&other.contains(el)));
+    if((route||heading)&&doc.body&&!roots.includes(doc.body)){
+      const gridsOutsideMain=calendars.some(grid=>!main.some(area=>area.contains(grid)));
+      if(!main.length||gridsOutsideMain) roots.splice(0,roots.length,doc.body);
+    }
     const byNode=new Map();
     for(const link of existing) {
       const s=known.get(link);
@@ -153,6 +160,9 @@
   addEventListener('hashchange',queue);addEventListener('popstate',queue);
   addEventListener('focus',queue);addEventListener('pageshow',queue);
   document.addEventListener('visibilitychange',queue);
+  // Capture inner scroll panes as well as document scrolling.
+  document.addEventListener('scroll',queue,{capture:true,passive:true});
+  addEventListener('resize',queue,{passive:true});
   setInterval(()=>{if(location.href!==last){last=location.href;queue();}},1000);
   queue();
 })();

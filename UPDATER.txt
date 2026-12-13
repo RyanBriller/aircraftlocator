@@ -1,0 +1,27 @@
+RMFS Locate updater for Windows (Chrome or Edge)
+
+1. Extract both updater files into the same folder, OUTSIDE the extension folder.
+2. Double-click Update-Locate-Extension.bat.
+3. On first use, paste the folder used for RMFS Locate's Load unpacked installation.
+   Either the extension folder or its parent works. Paths containing spaces are supported.
+   If an extension folder sits beside these files, it is detected automatically.
+4. Reload RMFS Locate in chrome://extensions or edge://extensions, then refresh FSP
+   after preserving unsaved work.
+
+The selected path is remembered per Windows user in Local AppData/RMFS-Locate-Updater.
+No username, drive letter, Desktop location, or OneDrive path is hardcoded.
+To change the folder, run from Command Prompt:
+  Update-Locate-Extension.bat -ChooseFolder
+Or specify it explicitly:
+  Update-Locate-Extension.bat -ExtensionPath "D:\Your chosen folder\extension"
+
+Downloads GitHub main from RyanBriller/aircraftlocator. Does not require Git or admin access.
+Validates the extension and required files before replacing it. Keeps the entire old
+folder as a dated sibling backup and attempts restoration if installation fails.
+Refuses to replace a newer local version with an older GitHub version. Same-version
+updates still replace local files with GitHub's version; local edits stay in the backup.
+Does not modify the fuel extension, Document Reader, browser settings, or FSP data.
+If Windows blocks PowerShell scripts, follow your organization's approved process;
+this updater does not bypass execution policy.
+
+Validation: checked against GitHub's current package layout. Not executed on Windows.

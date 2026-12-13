@@ -2,13 +2,14 @@
 (() => {
   const badge = 'data-rmfs-locate';
   const selector = '[' + badge + ']';
-  const cal = '[data-rmfs-calendar],.fc,.k-scheduler,.dx-scheduler,.e-schedule,.rbc-calendar,[data-testid*="calendar" i],[data-testid*="scheduler" i],[role="grid"][aria-label*="schedule" i],[aria-label="Schedule" i],[aria-label="Calendar" i]';
+  // FSP uses Bryntum; its scheduler can be outside an empty legacy main.
+  const cal = '.b-scheduler,[data-rmfs-calendar],.fc,.k-scheduler,.dx-scheduler,.e-schedule,.rbc-calendar,[data-testid*="calendar" i],[data-testid*="scheduler" i],[role="grid"][aria-label*="schedule" i],[aria-label="Schedule" i],[aria-label="Calendar" i]';
   const header = 'th,[role="rowheader"],[role="columnheader"],.fc-resource,.fc-datagrid-cell,.fc-resource-cell,.k-scheduler-groupcolumn,.k-scheduler-row-header,.dx-scheduler-group-header,.e-resource-cells,.rbc-label,[data-resource-id],[data-testid*="resource-label" i],[data-testid*="resource-header" i],[class*="resource-header" i],[class*="resource-label" i],[class*="aircraft-label" i],[class*="tail-number" i]';
   const excluded = 'nav,form,aside,input,textarea,select,[contenteditable="true"],script,style,[role="menu"],[role="dialog"],[hidden],[aria-hidden="true"],.fc-event,.k-event,.e-appointment,.dx-scheduler-appointment,.rbc-event,[data-testid*="reservation-card" i],'+selector;
   const interactive = 'a,button,[role="button"],[role="link"]';
   const tailOnly = /^N(?=[A-Z0-9]{1,5}$)[1-9][0-9]{0,4}[A-HJ-NP-Z]{0,2}$/;
-  const overlays = new WeakMap();
-  const spaceAttr = "data-rmfs-pin-space";
+  const records = new WeakMap();
+  const pins = new WeakSet();
   const clean = value => String(value ?? '').replace(/\s+/g, ' ').trim();
   const routeTest = loc => /(?:^|[\/#?=&])(?:schedule|calendar|scheduler)(?:$|[\/#?=&-])/i.test(loc.pathname + loc.search + loc.hash);
   function matchTail(raw, inHeader) {
@@ -39,68 +40,29 @@
     // have a rendered rectangle at the instant it is discovered.
     return style.visibility!=='hidden'&&style.display!=='none';
   }
-  function layerFor(doc){
-    let state=overlays.get(doc);
-    if(!state){
-      const layer=doc.createElement('div');
-      layer.setAttribute('data-rmfs-pin-layer','');
-      state={layer,pins:new Map(),spaces:new Set()};
-      overlays.set(doc,state);
+  function anchorFor(doc,node){
+    const p=node.parentElement;
+    if(!p)return null;
+    let button=p.closest(interactive);
+    if(button){
+      while(button.parentElement?.closest(interactive))button=button.parentElement.closest(interactive);
+      return button;
     }
-    if(!state.layer.isConnected)doc.body.append(state.layer);
-    return state;
-  }
-  function clear(state){
-    if(!state)return;
-    for(const e of state.spaces)e.removeAttribute(spaceAttr);
-    state.spaces.clear();
-    state.pins.clear();
-    state.layer.remove();
-  }
-  function placement(doc,n,hit,group){
-    const p=n.parentElement, view=doc.defaultView;
-    const range=doc.createRange();
-    if(typeof range.setStart!=='function'||typeof range.getBoundingClientRect!=='function')return null;
-    range.setStart(n,hit.start);range.setEnd(n,hit.end);
-    const r=range.getBoundingClientRect();
-    if(!r.width||!r.height)return null;
-    let leftLimit=0,rightLimit=view.innerWidth,topLimit=0,bottomLimit=view.innerHeight;
-    for(let e=p;e&&e!==doc.body;e=e.parentElement){
-      const st=view.getComputedStyle(e);
-      if(!/(auto|scroll|hidden|clip)/.test(st.overflowX+' '+st.overflowY))continue;
-      const eb=e.getBoundingClientRect();
-      if(/(auto|scroll|hidden|clip)/.test(st.overflowX)){leftLimit=Math.max(leftLimit,eb.left);rightLimit=Math.min(rightLimit,eb.right);}
-      if(/(auto|scroll|hidden|clip)/.test(st.overflowY)){topLimit=Math.max(topLimit,eb.top);bottomLimit=Math.min(bottomLimit,eb.bottom);}
-    }
-    if(r.right<leftLimit||r.left>rightLimit||r.bottom<=topLimit||r.top>=bottomLimit)return null;
-    const gap=4;
-    const pinSize=16;
-    // Use the text box, not the resource column or row width. A plain
-    // call sign gets the slot right after it; if FSP put the qualifier
-    // in the same text node, use the end of that short label.
-    const suffix=n.nodeValue.slice(hit.end);
-    let textRight=r.right;
-    if(suffix.trim()){
-      const endRange=doc.createRange();
-      const end=n.nodeValue.trimEnd().length;
-      endRange.setStart(n,end-1);endRange.setEnd(n,end);
-      const endRect=endRange.getBoundingClientRect();
-      if(endRect.width&&Math.abs(endRect.top-r.top)<r.height)textRight=endRect.right;
-    }
-    const x=Math.min(textRight+gap,rightLimit-pinSize);
-    const y=(r.top+r.bottom-pinSize)/2;
-    if(x<leftLimit||x+16>rightLimit||y<topLimit||y+16>bottomLimit)return null;
-    return {x,y};
+    const oneText=p.childNodes.length===1;
+    const inline=/^(B|STRONG|SPAN|EM|SMALL)$/.test(p.tagName)
+      && !/^(block|flex|grid|table)$/.test(doc.defaultView?.getComputedStyle?.(p)?.display??'');
+    return oneText&&inline?p:node;
   }
   function add(doc,tail) {
     const link=doc.createElement('a');
     link.setAttribute(badge,tail);
+    pins.add(link);
     link.href=locateUrl(tail);
     link.target='_blank';
     link.rel='noopener noreferrer';
     link.referrerPolicy='no-referrer';
     link.title='Locate '+tail+' on ADS-B Exchange';
-    link.setAttribute('aria-label',link.title+' (new tab)');
+    link.setAttribute('aria-label',link.title+' (popup map)');
     const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg'),pin=doc.createElementNS(ns,'path'),dot=doc.createElementNS(ns,'circle');
     svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
     pin.setAttribute('d','M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z');
@@ -110,10 +72,14 @@
     return link;
   }
   function scan(doc,loc) {
-    const previous=overlays.get(doc);
-    if(doc.hidden||doc.visibilityState==='hidden')return previous?.pins.size??0;
+    const prior=records.get(doc)??new Map();
+    if(doc.hidden||doc.visibilityState==='hidden')return prior.size;
     const route=routeTest(loc), heading=[...doc.querySelectorAll('h1,h2,[role="heading"]')].some(n=>/^(?:flight )?(schedule|calendar)$/i.test(clean(n.textContent)));
-    if(!route&&!heading){clear(previous);return 0;}
+    if(!route&&!heading){
+      for(const {pin} of prior.values())pin.remove();
+      records.delete(doc);
+      return 0;
+    }
     const calendars=[...doc.querySelectorAll(cal)].filter(el=>!el.closest(excluded));
     // The time grid and sticky aircraft list can be siblings. Finding a
     // scheduler grid is not proof that it contains every resource label.
@@ -140,46 +106,118 @@
         if(!claims.has(hit.tail)||claims.get(hit.tail).score<score)claims.set(hit.tail,{n,hit,score});
       }
     }
-    const state=layerFor(doc),spaces=new Set(),next=new Map();
+    const next=new Map();
     for(const claims of candidates.values()){
       for(const {n,hit} of claims.values()){
-        const p=n.parentElement;
-        if(p&&/^(SPAN|B|STRONG|SMALL|EM)$/.test(p.tagName)&&p.childNodes.length===1&&hit.start<=n.nodeValue.search(/\S/))spaces.add(p);
-      }
-    }
-    for(const prior of state.spaces)if(!spaces.has(prior))prior.removeAttribute(spaceAttr);
-    for(const e of spaces)if(!e.hasAttribute(spaceAttr))e.setAttribute(spaceAttr,'');
-    state.spaces=spaces;
-    for(const [group,claims] of candidates){
-      for(const {n,hit} of claims.values()){
         if(!n.isConnected)continue;
-        const xy=placement(doc,n,hit,group);
-        if(!xy)continue;
-        const old=state.pins.get(n);
-        const pin=old?.getAttribute(badge)===hit.tail?old:add(doc,hit.tail);
-        if(!pin.isConnected)state.layer.append(pin);
-        pin.style.left=xy.x.toFixed(2)+'px';pin.style.top=xy.y.toFixed(2)+'px';
-        next.set(n,pin);
+        const anchor=anchorFor(doc,n);
+        if(!anchor?.parentNode||next.has(anchor))continue;
+        const previous=prior.get(anchor);
+        const pin=previous?.tail===hit.tail?previous.pin:add(doc,hit.tail);
+        if(anchor.nextSibling!==pin)anchor.parentNode.insertBefore(pin,anchor.nextSibling);
+        next.set(anchor,{pin,tail:hit.tail});
       }
     }
-    for(const [n,pin] of state.pins)if(next.get(n)!==pin)pin.remove();
-    state.pins=next;
+    for(const [anchor,{pin}] of prior)if(next.get(anchor)?.pin!==pin)pin.remove();
+    records.set(doc,next);
     return next.size;
   }
-  if(typeof module==='object'&&module.exports)module.exports={scan,matchTail,locateUrl,routeTest};
-  if(typeof document==='undefined'||!document.body)return;
+  let overlay=null;
+  function openOverlay(tail,trigger) {
+    if(!tailOnly.test(tail))return;
+    if(!overlay?.host.isConnected){
+      const host=document.createElement('div');
+      host.setAttribute('data-rmfs-locate-panel','');
+      host.style.cssText='all:initial!important;position:fixed!important;inset:16px 16px auto auto!important;width:min(760px,calc(100vw - 32px))!important;height:min(640px,calc(100vh - 32px))!important;z-index:2147483647!important;display:block!important;';
+      const shadow=host.attachShadow({mode:'closed'});
+      const style=document.createElement('style');
+      style.textContent=`
+        :host{color-scheme:light}
+        .panel{position:relative;height:100%;background:#eef2f5;border:1px solid #fff9;border-radius:22px;overflow:hidden;box-shadow:0 28px 65px -16px #17283e66,0 8px 22px -10px #17283e55,0 0 0 1px #23374c12;font:14px system-ui}
+        header{position:absolute;inset:14px 14px auto;z-index:2;display:flex;align-items:center;gap:8px;pointer-events:none}
+        strong,button,a{box-sizing:border-box;background:linear-gradient(145deg,#fffffff5,#eff5f0e8);color:#203340;border:1px solid #fff;border-radius:13px;box-shadow:0 5px 14px #142e4320,inset 0 1px 0 #fff;backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3)}
+        strong{margin-right:auto;padding:10px 14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.02em}
+        button,a{font:inherit;cursor:pointer;padding:9px 12px;text-decoration:none;pointer-events:auto;white-space:nowrap;transition:transform .15s,box-shadow .15s}
+        button:hover,a:hover{transform:translateY(-1px);box-shadow:0 8px 18px #142e4330,inset 0 1px 0 #fff}
+        button:active,a:active{transform:translateY(1px)}
+        button:focus-visible,a:focus-visible{outline:3px solid #3185bd;outline-offset:2px}
+        iframe{display:block;width:100%;height:100%;border:0;background:#eef1ed}
+        footer{position:absolute;bottom:35px;left:14px;right:14px;padding:10px 14px;border-radius:12px;background:#fffffff2;color:#33495c;font-size:12px;box-shadow:0 4px 16px #0002}
+        @media(prefers-reduced-motion:reduce){button,a{transition:none}}
+      `;
+      const panel=document.createElement('section');panel.className='panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','RMFS Locate aircraft map');
+      const header=document.createElement('header');
+      const title=document.createElement('strong');
+      const external=document.createElement('a');external.textContent='Open tab';external.target='_blank';external.rel='noopener noreferrer';external.referrerPolicy='no-referrer';
+      const close=document.createElement('button');close.type='button';close.textContent='Close';
+      const frame=document.createElement('iframe');frame.referrerPolicy='no-referrer';frame.setAttribute('allow','geolocation \'none\'; camera \'none\'; microphone \'none\'');
+      const footer=document.createElement('footer');footer.hidden=true;
+      header.append(title,external,close);panel.append(header,frame,footer);shadow.append(style,panel);
+      for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','auxclick','dblclick','keydown','keyup'])host.addEventListener(type,e=>e.stopPropagation());
+      const state={host,frame,title,external,close,trigger,tail:null};
+      const dismiss=()=>{host.remove();if(state.trigger?.isConnected)state.trigger.focus();overlay=null;};
+      close.addEventListener('click',dismiss);
+      shadow.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss();}});
+      external.addEventListener('click',e=>{if(e.button!==0||!e.isTrusted)return;e.preventDefault();chrome.runtime.sendMessage({type:'rmfs-locate-open',tail:state.tail,background:e.ctrlKey||e.metaKey}).catch(()=>{footer.hidden=false;footer.textContent='Could not open a tab. Reload the extension and refresh FSP.';});});
+      document.documentElement.append(host);overlay=state;
+    }
+    overlay.trigger=trigger;overlay.title.textContent=tail;overlay.external.href=locateUrl(tail);overlay.frame.title='ADS-B Exchange map for '+tail;
+    if(overlay.tail!==tail){overlay.frame.src=locateUrl(tail)+'&hideSidebar&hideButtons&altitudeChart=0&zoom=11&enableLabels&extendedLabels=1&monochromeMarkers=1879C9&outlineColor=FFFFFF&outlineWidth=1&iconScale=1.2&rmfsLocate=1';overlay.tail=tail;}
+    overlay.close.focus({preventScroll:true});
+  }
+
+  function pinEvent(e,runtime){
+    // Stop FSP's calendar handlers before the event reaches its document.
+    // Only an actual pointer or keyboard action on an extension-created pin
+    // can request a tab; the page cannot supply its own URL.
+    if(e.isTrusted!==true)return;
+    const pin=e.target?.closest?.(selector);
+    if(!pin||!pins.has(pin)||!pin.isConnected)return;
+    if(e.type==='click'&&e.button!==0)return;
+    if(e.type==='auxclick'&&e.button!==1)return;
+    if(e.type==='click'||e.type==='auxclick'){
+      if(e.type==='click'&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
+        e.preventDefault();e.stopImmediatePropagation();openOverlay(pin.getAttribute(badge),pin);return;
+      }
+      if(!runtime?.sendMessage)return;
+      const tail=pin.getAttribute(badge);
+      if(!tailOnly.test(tail??''))return;
+      e.preventDefault();e.stopImmediatePropagation();
+      try{
+        runtime.sendMessage({type:'rmfs-locate-open',tail,background:e.type==='auxclick'||e.ctrlKey||e.metaKey}).then(result=>{
+          if(!result?.ok)pin.title='Could not open ADS-B Exchange. Right-click to open the link, or reload the extension and refresh FSP.';
+        }).catch(()=>{pin.title='Reload the extension and refresh FSP to open ADS-B Exchange.';});
+      }catch{pin.title='Reload the extension and refresh FSP to open ADS-B Exchange.';}
+    }else if(e.type==='dblclick'||e.button===0||e.button===1){
+      e.stopImmediatePropagation();
+    }
+  }
+  if(typeof module==='object'&&module.exports)module.exports={scan,matchTail,locateUrl,routeTest,pinEvent};
+  if(typeof document==='undefined')return;
+  for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','auxclick','dblclick']){
+    addEventListener(type,e=>pinEvent(e,globalThis.chrome?.runtime),{capture:true});
+  }
+  function start(){
+    if(!document.body)return;
   let frame=0,last=location.href;
   const queue=()=>{if(!frame&&!document.hidden)frame=requestAnimationFrame(()=>{frame=0;scan(document,location);});};
-  const isOwn=n=>n.nodeType===1&&(n.matches?.('[data-rmfs-pin-layer],'+selector)||n.closest?.('[data-rmfs-pin-layer]'));
-  const observer=new MutationObserver(records=>{
-    if(records.some(r=>!isOwn(r.target)&&(r.type!=='childList'||[...r.addedNodes,...r.removedNodes].some(n=>!isOwn(n)))))queue();
+  const isPin=n=>n.nodeType===1&&n.hasAttribute(badge);
+  const observer=new MutationObserver(changes=>{
+    if(changes.some(r=>{
+      if(r.target.closest?.(selector))return false;
+      if(r.type!=='childList')return true;
+      // Own insertions do not trigger another pass. Removals and recycled
+      // labels do, so a recreated calendar row gets its pin back.
+      return r.removedNodes.length>0||[...r.addedNodes].some(n=>!isPin(n));
+    }))queue();
   });
   observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-hidden','class','style']});
   addEventListener('hashchange',queue);addEventListener('popstate',queue);
   addEventListener('focus',queue);addEventListener('pageshow',queue);
   document.addEventListener('visibilitychange',queue);
-  document.addEventListener('scroll',queue,{capture:true,passive:true});
-  addEventListener('resize',queue,{passive:true});
   setInterval(()=>{if(location.href!==last){last=location.href;queue();}},1000);
-  queue();
+    queue();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
 })();

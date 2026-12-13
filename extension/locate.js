@@ -73,18 +73,22 @@
       if(/(auto|scroll|hidden|clip)/.test(st.overflowY)){topLimit=Math.max(topLimit,eb.top);bottomLimit=Math.min(bottomLimit,eb.bottom);}
     }
     if(r.right<leftLimit||r.left>rightLimit||r.bottom<=topLimit||r.top>=bottomLimit)return null;
-    let x=r.right+3;
-    const standalone=clean(n.nodeValue).toUpperCase()===hit.tail;
-    // When the model shares the same text node, don't cover those letters.
-    // Use the resource-label gutter if present, otherwise use an end gap.
-    if(!standalone){
-      const end=group.getBoundingClientRect().right;
-      const text=doc.createRange();text.selectNodeContents(n);
-      const textEnd=text.getBoundingClientRect().right;
-      x=textEnd+3;
-      if(end>=textEnd+20)x=end-17;
+    const gap=4;
+    const pinSize=16;
+    // Use the text box, not the resource column or row width. A plain
+    // call sign gets the slot right after it; if FSP put the qualifier
+    // in the same text node, use the end of that short label.
+    const suffix=n.nodeValue.slice(hit.end);
+    let textRight=r.right;
+    if(suffix.trim()){
+      const endRange=doc.createRange();
+      const end=n.nodeValue.trimEnd().length;
+      endRange.setStart(n,end-1);endRange.setEnd(n,end);
+      const endRect=endRange.getBoundingClientRect();
+      if(endRect.width&&Math.abs(endRect.top-r.top)<r.height)textRight=endRect.right;
     }
-    const y=r.top+(r.height-16)/2;
+    const x=Math.min(textRight+gap,rightLimit-pinSize);
+    const y=(r.top+r.bottom-pinSize)/2;
     if(x<leftLimit||x+16>rightLimit||y<topLimit||y+16>bottomLimit)return null;
     return {x,y};
   }
@@ -140,7 +144,7 @@
     for(const claims of candidates.values()){
       for(const {n,hit} of claims.values()){
         const p=n.parentElement;
-        if(p&&/^(SPAN|B|STRONG)$/.test(p.tagName)&&p.childNodes.length===1&&clean(n.nodeValue).toUpperCase()===hit.tail)spaces.add(p);
+        if(p&&/^(SPAN|B|STRONG|SMALL|EM)$/.test(p.tagName)&&p.childNodes.length===1&&hit.start<=n.nodeValue.search(/\S/))spaces.add(p);
       }
     }
     for(const prior of state.spaces)if(!spaces.has(prior))prior.removeAttribute(spaceAttr);
@@ -154,7 +158,7 @@
         const old=state.pins.get(n);
         const pin=old?.getAttribute(badge)===hit.tail?old:add(doc,hit.tail);
         if(!pin.isConnected)state.layer.append(pin);
-        pin.style.left=Math.round(xy.x)+'px';pin.style.top=Math.round(xy.y)+'px';
+        pin.style.left=xy.x.toFixed(2)+'px';pin.style.top=xy.y.toFixed(2)+'px';
         next.set(n,pin);
       }
     }

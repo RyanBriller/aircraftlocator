@@ -41,12 +41,9 @@
   const distance = document.createElement('strong');
   const town = document.createElement('div');
   town.style.cssText='margin-top:4px;font-size:13px';
-  const attribution = document.createElement('div');
-  attribution.textContent='Town data: GeoNames';
-  attribution.style.cssText='margin-top:4px;font-size:9px;color:#647587';
   const note = document.createElement('div');
   note.style.cssText = 'margin-top:5px;font-size:11px;color:#526577;line-height:1.45;max-width:310px';
-  summary.append(distance, town, note, attribution);
+  summary.append(distance, town, note);
   const read = id => document.getElementById(id)?.textContent?.trim() || '';
   function update() {
     if (!document.body) return;
@@ -56,7 +53,7 @@
       epoch: read('selected_pos_epoch')
     });
     distance.textContent = result.distance;
-    town.textContent=result.town||'';town.hidden=!result.town;attribution.hidden=!result.town;
+    town.textContent=result.town||'';town.hidden=!result.town;
     note.textContent = result.note;
     note.hidden = !result.note;
   }

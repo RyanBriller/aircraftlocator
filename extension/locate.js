@@ -5,7 +5,7 @@
   // FSP uses Bryntum; its scheduler can be outside an empty legacy main.
   const cal = '.b-scheduler,[data-rmfs-calendar],.fc,.k-scheduler,.dx-scheduler,.e-schedule,.rbc-calendar,[data-testid*="calendar" i],[data-testid*="scheduler" i],[role="grid"][aria-label*="schedule" i],[aria-label="Schedule" i],[aria-label="Calendar" i]';
   const header = 'th,[role="rowheader"],[role="columnheader"],.fc-resource,.fc-datagrid-cell,.fc-resource-cell,.k-scheduler-groupcolumn,.k-scheduler-row-header,.dx-scheduler-group-header,.e-resource-cells,.rbc-label,[data-resource-id],[data-testid*="resource-label" i],[data-testid*="resource-header" i],[class*="resource-header" i],[class*="resource-label" i],[class*="aircraft-label" i],[class*="tail-number" i]';
-  const excluded = 'nav,form,aside,input,textarea,select,[contenteditable="true"],script,style,[role="menu"],[role="dialog"],[hidden],[aria-hidden="true"],.fc-event,.k-event,.e-appointment,.dx-scheduler-appointment,.rbc-event,[data-testid*="reservation-card" i],'+selector;
+  const excluded = '.modal-content[ng-controller="ReservationModal.ShellCtrl"],nav,form,aside,input,textarea,select,[contenteditable="true"],script,style,[role="menu"],[role="dialog"],[hidden],[aria-hidden="true"],.fc-event,.k-event,.e-appointment,.dx-scheduler-appointment,.rbc-event,[data-testid*="reservation-card" i],'+selector;
   const interactive = 'a,button,[role="button"],[role="link"]';
   const tailOnly = /^N(?=[A-Z0-9]{1,5}$)[1-9][0-9]{0,4}[A-HJ-NP-Z]{0,2}$/;
   const records = new WeakMap();
@@ -71,7 +71,33 @@
     for(const evt of ['click','auxclick','dblclick','pointerdown','mousedown','touchstart','keydown','keyup']) link.addEventListener(evt,e=>e.stopPropagation());
     return link;
   }
+  const reservationRecords = new WeakMap();
+  function scanReservation(doc) {
+    const previous=reservationRecords.get(doc)||new Map(), next=new Map();
+    const scopes=doc.querySelectorAll('.modal-content[ng-controller="ReservationModal.ShellCtrl"] .item.aircraft [aircraft-summary]');
+    for(const scope of scopes){
+      const walker=doc.createTreeWalker(scope,4);
+      for(let node=walker.nextNode();node;node=walker.nextNode()){
+        const parent=node.parentElement;
+        if(!parent||parent.closest('[hidden],[aria-hidden="true"],.ng-hide,input,textarea,select,script,style,'+selector))continue;
+        const style=doc.defaultView?.getComputedStyle?.(parent);
+        if(style?.display==='none'||style?.visibility==='hidden')continue;
+        const hit=matchTail(clean(node.nodeValue),true);
+        if(!hit)continue;
+        const anchor=anchorFor(doc,node);
+        if(!anchor?.parentNode)continue;
+        const old=previous.get(anchor), pin=old?.tail===hit.tail?old.pin:add(doc,hit.tail);
+        if(anchor.nextSibling!==pin)anchor.parentNode.insertBefore(pin,anchor.nextSibling);
+        next.set(anchor,{pin,tail:hit.tail});
+        break;
+      }
+    }
+    for(const [anchor,{pin}] of previous)if(next.get(anchor)?.pin!==pin)pin.remove();
+    reservationRecords.set(doc,next);
+    return next.size;
+  }
   function scan(doc,loc) {
+    scanReservation(doc);
     const prior=records.get(doc)??new Map();
     if(doc.hidden||doc.visibilityState==='hidden')return prior.size;
     const route=routeTest(loc), heading=[...doc.querySelectorAll('h1,h2,[role="heading"]')].some(n=>/^(?:flight )?(schedule|calendar)$/i.test(clean(n.textContent)));
@@ -192,7 +218,7 @@
       e.stopImmediatePropagation();
     }
   }
-  if(typeof module==='object'&&module.exports)module.exports={scan,matchTail,locateUrl,routeTest,pinEvent};
+  if(typeof module==='object'&&module.exports)module.exports={scan,scanReservation,matchTail,locateUrl,routeTest,pinEvent};
   if(typeof document==='undefined')return;
   for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','auxclick','dblclick']){
     addEventListener(type,e=>pinEvent(e,globalThis.chrome?.runtime),{capture:true});

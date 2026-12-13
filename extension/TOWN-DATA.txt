@@ -1,0 +1,5 @@
+Town coordinates: GeoNames https://www.geonames.org/
+Source: https://download.geonames.org/export/dump/cities1000.zip
+Downloaded: 2026-12-13. License: CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Modified: Colorado and bordering-state populated places only; historical, abandoned and neighborhood records excluded; names, state codes and rounded coordinates retained.
+Labels indicate the nearest listed town center within 25 NM, not municipal boundaries. Small settlements may be absent. Outside coverage, no town label is shown. Coordinates are processed locally; no geocoding requests are sent.

@@ -39,7 +39,7 @@
     const timestamp = Number(epoch);
     const fresh = seconds <= 60 && timestamp > 0 && Math.abs(now / 1000 - timestamp) <= 60;
     const location = nm < 0.5 ? 'Within 1 NM of KBJC' : `${Math.round(nm)} NM ${direction(lat, lon)} of KBJC`;
-    return {distance: `${fresh ? '' : 'Last position: '}${location}`, town: nearbyTown(lat,lon),
+    return {lat, lon, fresh, distance: `${fresh ? '' : 'Last position: '}${location}`, town: nearbyTown(lat,lon),
       note: fresh ? '' : 'Position is stale or its age is unknown.'};
   }
   globalThis.rmfsLocateDistance = {distanceNm, direction, nearbyTown, display};

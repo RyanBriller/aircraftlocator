@@ -34,7 +34,7 @@
     observer.observe(document, {childList: true});
   }
 
-  // Read only the provider's existing selected-aircraft display; no extra requests.
+  // Aircraft telemetry stays provider-owned; only coordinates go to the town lookup.
   const summary = document.createElement('div');
   summary.id = 'rmfs-locate-distance';
   summary.style.cssText = 'position:fixed;top:72px;left:14px;z-index:100000;background:linear-gradient(145deg,#fffffff2,#eef5f0e6);color:#203340;border:1px solid #fff;border-radius:16px;padding:12px 15px;max-width:calc(100vw - 60px);font:14px system-ui;box-shadow:0 8px 24px #18344b26,inset 0 1px 0 #fff;backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);pointer-events:none';
@@ -43,7 +43,25 @@
   town.style.cssText='margin-top:4px;font-size:13px';
   const note = document.createElement('div');
   note.style.cssText = 'margin-top:5px;font-size:11px;color:#526577;line-height:1.45;max-width:310px';
-  summary.append(distance, town, note);
+  const credit = document.createElement('div');
+  credit.style.cssText='margin-top:5px;font-size:10px;pointer-events:auto';
+  for(const [label,url] of [['Geoapify','https://www.geoapify.com/'],['© OpenStreetMap','https://www.openstreetmap.org/copyright']]){
+    const link=document.createElement('a');link.textContent=label;link.href=url;link.target='_blank';link.rel='noopener';link.style.color='#526577';
+    if(credit.childNodes.length)credit.append(' · ');credit.append(link);
+  }
+  credit.hidden=true;
+  summary.append(distance, town, note, credit);
+  let apiTown=null, pending=false, nextLookup=0;
+  const cell=(lat,lon)=>`${Math.round(lat*50)},${Math.round(lon*50)}`;
+  function lookup(result){
+    if(!result.fresh || document.hidden || pending || Date.now()<nextLookup)return;
+    const key=cell(result.lat,result.lon);
+    if(apiTown?.key===key && Date.now()-apiTown.time<86400000)return;
+    pending=true;nextLookup=Date.now()+30000;
+    Promise.resolve().then(()=>chrome.runtime.sendMessage({type:'rmfs-locate-town',lat:result.lat,lon:result.lon})).then(response=>{
+      if(response?.town)apiTown={key,text:response.town,time:Date.now()};
+    }).catch(()=>{}).finally(()=>{pending=false;});
+  }
   const read = id => document.getElementById(id)?.textContent?.trim() || '';
   function update() {
     if (!document.body) return;
@@ -53,7 +71,10 @@
       epoch: read('selected_pos_epoch')
     });
     distance.textContent = result.distance;
-    town.textContent=result.town||'';town.hidden=!result.town;
+    const matched=Number.isFinite(result.lat)&&apiTown?.key===cell(result.lat,result.lon)&&Date.now()-apiTown.time<86400000;
+    town.textContent=matched?apiTown.text:(result.town||'');town.hidden=!town.textContent;
+    credit.hidden=!matched;
+    lookup(result);
     note.textContent = result.note;
     note.hidden = !result.note;
   }

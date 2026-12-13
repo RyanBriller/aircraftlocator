@@ -21,7 +21,8 @@ folder as a dated sibling backup and attempts restoration if installation fails.
 Refuses to replace a newer local version with an older GitHub version. Same-version
 updates still replace local files with GitHub's version; local edits stay in the backup.
 Does not modify the fuel extension, Document Reader, browser settings, or FSP data.
-If Windows blocks PowerShell scripts, follow your organization's approved process;
-this updater does not bypass execution policy.
+The launcher uses -ExecutionPolicy Bypass for this PowerShell process only.
+It does not permanently change the computer's execution policy. Organization-enforced
+Group Policy can still prevent execution.
 
 Validation: checked against GitHub's current package layout. Not executed on Windows.

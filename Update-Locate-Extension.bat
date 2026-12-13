@@ -5,7 +5,7 @@ if not exist "%~dp0Update-Locate-Extension.ps1" (
   pause
   exit /b 1
 )
-powershell.exe -NoProfile -File "%~dp0Update-Locate-Extension.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Update-Locate-Extension.ps1" %*
 set "updateExit=%ERRORLEVEL%"
 echo.
 pause

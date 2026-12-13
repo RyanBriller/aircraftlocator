@@ -39,23 +39,20 @@
   summary.id = 'rmfs-locate-distance';
   summary.style.cssText = 'position:fixed;top:72px;left:14px;z-index:100000;background:linear-gradient(145deg,#fffffff2,#eef5f0e6);color:#203340;border:1px solid #fff;border-radius:16px;padding:12px 15px;max-width:calc(100vw - 60px);font:14px system-ui;box-shadow:0 8px 24px #18344b26,inset 0 1px 0 #fff;backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);pointer-events:none';
   const distance = document.createElement('strong');
-  const eta = document.createElement('div');
-  eta.style.cssText = 'margin-top:4px;font-size:14px';
   const note = document.createElement('div');
   note.style.cssText = 'margin-top:5px;font-size:11px;color:#526577;line-height:1.45;max-width:310px';
-  summary.append(distance, eta, note);
+  summary.append(distance, note);
   const read = id => document.getElementById(id)?.textContent?.trim() || '';
   function update() {
     if (!document.body) return;
     if (!summary.isConnected) document.body.append(summary);
     const result = globalThis.rmfsLocateDistance.display({
-      position: read('selected_position'), speed: read('selected_speed1'),
-      altitude: read('selected_altitude1'), seen: read('selected_seen_pos'),
+      position: read('selected_position'), seen: read('selected_seen_pos'),
       epoch: read('selected_pos_epoch')
     });
     distance.textContent = result.distance;
-    eta.textContent = result.eta;
     note.textContent = result.note;
+    note.hidden = !result.note;
   }
   update();
   setInterval(update, 1000);

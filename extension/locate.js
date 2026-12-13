@@ -9,6 +9,7 @@
   const tailOnly = /^N(?=[A-Z0-9]{1,5}$)[1-9][0-9]{0,4}[A-HJ-NP-Z]{0,2}$/;
   const known = new WeakMap();
   const ownedSuffixes = new WeakSet();
+  const installed = new WeakMap();
   const clean = value => String(value ?? '').replace(/\s+/g, ' ').trim();
   const routeTest = loc => /(?:^|[\/#?=&])(?:schedule|calendar|scheduler)(?:$|[\/#?=&-])/i.test(loc.pathname + loc.search + loc.hash);
   function matchTail(raw, inHeader) {
@@ -37,7 +38,7 @@
     if(view.getComputedStyle(parent).visibility==='hidden')return false;
     if(parent.getClientRects().length)return true;
     const range=doc.createRange();range.selectNodeContents(node);
-    return range.getClientRects().length>0;
+    return typeof range.getClientRects==='function' && range.getClientRects().length>0;
   }
   function detach(link) {
     const s=known.get(link);
@@ -47,6 +48,7 @@
       if(s.node.parentNode===s.suffix.parentNode&&s.node.nodeValue===s.prefix) s.node.nodeValue+=s.suffix.nodeValue;
       s.suffix.remove();
     }
+    installed.get(link.ownerDocument)?.delete(link);
     link.remove();
   }
   function add(doc,node,m) {
@@ -84,10 +86,15 @@
       if(state.suffix)parent.insertBefore(state.suffix,next);
     }
     known.set(link,state);
+    if(!installed.has(doc))installed.set(doc,new Set());
+    installed.get(doc).add(link);
     return link;
   }
   function scan(doc,loc) {
-    const existing=[...doc.querySelectorAll(selector)];
+    const existing=[...new Set([...(installed.get(doc)??[]),...doc.querySelectorAll(selector)])];
+    // Opening ADS-B Exchange temporarily hides the schedule tab. Its
+    // elements can report no layout while hidden; that is not a row change.
+    if(doc.hidden||doc.visibilityState==='hidden')return existing.filter(x=>x.isConnected).length;
     const route=routeTest(loc), heading=[...doc.querySelectorAll('h1,h2,[role="heading"]')].some(n=>/^(?:flight )?(schedule|calendar)$/i.test(clean(n.textContent)));
     if(!route&&!heading){existing.forEach(detach);return 0;}
     const calendars=[...doc.querySelectorAll(cal)].filter(el=>!el.closest(excluded));
@@ -96,7 +103,7 @@
     const byNode=new Map();
     for(const link of existing) {
       const s=known.get(link);
-      if(!s||!s.node.isConnected||(s.target?s.target.nextSibling!==link:s.node.nextSibling!==link)||(s.suffix&&s.node.nodeValue!==s.prefix)){detach(link);continue;}
+      if(!s||!link.isConnected||!s.node.isConnected||(s.target?s.target.nextSibling!==link:s.node.nextSibling!==link)||(s.suffix&&s.node.nodeValue!==s.prefix)){detach(link);continue;}
       byNode.set(s.node,link);
     }
     const candidates=new Map();
@@ -127,18 +134,25 @@
         keep.add(add(doc,n,hit));
       }
     }
-    for(const link of byNode.values())if(!keep.has(link)&&link.isConnected)detach(link);
+    for(const [node,link] of byNode){
+      if(keep.has(link)||!link.isConnected)continue;
+      const hit=matchTail(node.nodeValue??'',Boolean(node.parentElement?.closest(header)));
+      if(hit?.tail===known.get(link).tail){keep.add(link);continue;}
+      detach(link);
+    }
     return keep.size;
   }
   if(typeof module==='object'&&module.exports)module.exports={scan,matchTail,locateUrl,routeTest};
   if(typeof document==='undefined'||!document.body)return;
   let timer=0,last=location.href;
-  const queue=()=>{if(!timer)timer=setTimeout(()=>{timer=0;scan(document,location);},90);};
+  const queue=()=>{if(!timer&&!document.hidden)timer=setTimeout(()=>{timer=0;scan(document,location);},90);};
   const observer=new MutationObserver(records=>{
-    if(records.some(r=>r.type!=='childList'||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType!==1||!n.hasAttribute(badge))))queue();
+    if(records.some(r=>r.type!=='childList'||[...r.removedNodes].some(n=>n.nodeType===1&&installed.get(document)?.has(n))||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType!==1||!n.hasAttribute(badge))))queue();
   });
   observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-hidden','class']});
   addEventListener('hashchange',queue);addEventListener('popstate',queue);
+  addEventListener('focus',queue);addEventListener('pageshow',queue);
+  document.addEventListener('visibilitychange',queue);
   setInterval(()=>{if(location.href!==last){last=location.href;queue();}},1000);
   queue();
 })();

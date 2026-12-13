@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RMFS Locate",
   "description": "View an aircraft on ADS-B Exchange in a floating map over the Flight Schedule Pro calendar.",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "content_scripts": [
     {
       "matches": [
@@ -30,5 +30,11 @@
   ],
   "background": {
     "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/locate-16.png",
+    "32": "icons/locate-32.png",
+    "48": "icons/locate-48.png",
+    "128": "icons/locate-128.png"
   }
 }

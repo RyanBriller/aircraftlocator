@@ -4,6 +4,7 @@
   const selector = '[' + badge + ']';
   // FSP uses Bryntum; its scheduler can be outside an empty legacy main.
   const cal = '.b-scheduler,[data-rmfs-calendar],.fc,.k-scheduler,.dx-scheduler,.e-schedule,.rbc-calendar,[data-testid*="calendar" i],[data-testid*="scheduler" i],[role="grid"][aria-label*="schedule" i],[aria-label="Schedule" i],[aria-label="Calendar" i]';
+  const resourceCell = '.b-grid-row .b-grid-cell[data-column="resource"]';
   const header = 'th,[role="rowheader"],[role="columnheader"],.fc-resource,.fc-datagrid-cell,.fc-resource-cell,.k-scheduler-groupcolumn,.k-scheduler-row-header,.dx-scheduler-group-header,.e-resource-cells,.rbc-label,[data-resource-id],[data-testid*="resource-label" i],[data-testid*="resource-header" i],[class*="resource-header" i],[class*="resource-label" i],[class*="aircraft-label" i],[class*="tail-number" i]';
   const excluded = '.modal-content[ng-controller="ReservationModal.ShellCtrl"],nav,form,aside,input,textarea,select,[contenteditable="true"],script,style,[role="menu"],[role="dialog"],[hidden],[aria-hidden="true"],.fc-event,.k-event,.e-appointment,.dx-scheduler-appointment,.rbc-event,[data-testid*="reservation-card" i],'+selector;
   const interactive = 'a,button,[role="button"],[role="link"]';
@@ -101,7 +102,8 @@
     const prior=records.get(doc)??new Map();
     if(doc.hidden||doc.visibilityState==='hidden')return prior.size;
     const route=routeTest(loc), heading=[...doc.querySelectorAll('h1,h2,[role="heading"]')].some(n=>/^(?:flight )?(schedule|calendar)$/i.test(clean(n.textContent)));
-    if(!route&&!heading){
+    const resourceCells=[...doc.querySelectorAll(resourceCell)].filter(el=>!el.closest(excluded));
+    if(!route&&!heading&&!resourceCells.length){
       for(const {pin} of prior.values())pin.remove();
       records.delete(doc);
       return 0;
@@ -110,7 +112,7 @@
     // The time grid and sticky aircraft list can be siblings. Finding a
     // scheduler grid is not proof that it contains every resource label.
     const main=[...doc.querySelectorAll('main,[role="main"],#schedule,#calendar')];
-    const scopes=[...new Set([...main,...calendars])];
+    const scopes=route||heading?[...new Set([...main,...calendars,...resourceCells])]:resourceCells;
     const roots=scopes.filter(el=>!scopes.some(other=>other!==el&&other.contains(el)));
     if((route||heading)&&doc.body&&!roots.includes(doc.body)){
       const gridsOutsideMain=calendars.some(grid=>!main.some(area=>area.contains(grid)));

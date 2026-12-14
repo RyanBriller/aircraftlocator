@@ -1,4 +1,4 @@
-importScripts('geocoding.js');
+importScripts('geocoding.js', 'pireps.js');
 'use strict';
 const validTail=/^N(?=[A-Z0-9]{1,5}$)[1-9][0-9]{0,4}[A-HJ-NP-Z]{0,2}$/;
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{

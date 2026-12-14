@@ -1,0 +1,7 @@
+Pilot reports: NOAA Aviation Weather Center, https://aviationweather.gov/
+Feed: https://aviationweather.gov/data/cache/aircraftreports.cache.csv.gz
+Symbols: NOAA/AWC public PIREP legend, https://aviationweather.gov/gfa/help/
+Glyph geometry/colors adapted from AWC pirep-BFA5YwRB.js, retrieved 2026-12-14.
+Displays geolocated PIREPs from the last two hours at all altitudes. AIREPs excluded.
+Feed fetched on demand, cached for five minutes per browser session.
+No proxy, helper, API key, or external server is required. Reports describe conditions at their observation time.

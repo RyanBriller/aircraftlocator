@@ -168,7 +168,8 @@
         button:active,a:active{transform:translateY(1px)}
         button:focus-visible,a:focus-visible{outline:3px solid #3185bd;outline-offset:2px}
         iframe{display:block;width:100%;height:100%;border:0;background:#eef1ed}
-        footer{position:absolute;bottom:35px;left:14px;right:14px;padding:10px 14px;border-radius:12px;background:#fffffff2;color:#33495c;font-size:12px;box-shadow:0 4px 16px #0002}
+        .restart{position:absolute;bottom:14px;right:14px;z-index:2;font-size:12px}
+        footer{position:absolute;bottom:65px;left:14px;right:14px;padding:10px 14px;border-radius:12px;background:#fffffff2;color:#33495c;font-size:12px;box-shadow:0 4px 16px #0002}
         @media(prefers-reduced-motion:reduce){button,a{transition:none}}
       `;
       const panel=document.createElement('section');panel.className='panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','RMFS Locate aircraft map');
@@ -179,7 +180,23 @@
       const close=document.createElement('button');close.type='button';close.textContent='Close';
       const frame=document.createElement('iframe');frame.referrerPolicy='no-referrer';frame.setAttribute('allow','geolocation \'none\'; camera \'none\'; microphone \'none\'');
       const footer=document.createElement('footer');footer.hidden=true;
-      header.append(title,refresh,external,close);panel.append(header,frame,footer);shadow.append(style,panel);
+      const restart=document.createElement('button');restart.type='button';restart.className='restart';restart.textContent='Restart extension';
+      restart.title='Reload installed extension files, then refresh FSP to reconnect';
+      restart.addEventListener('click',async event=>{
+        if(!event.isTrusted||restart.disabled)return;
+        restart.disabled=true;footer.hidden=false;
+        footer.textContent='Restarting extension…';
+        try{
+          const result=await chrome.runtime.sendMessage({type:'rmfs-locate-restart'});
+          if(!result?.ok)throw new Error('Restart unavailable');
+          footer.textContent='Restart requested. Refresh FSP when you are ready to reconnect the pins.';
+          restart.textContent='Refresh FSP to reconnect';
+        }catch{
+          footer.textContent='Could not restart. Refresh FSP to reconnect, then try again. If needed, reload RMFS Locate from Chrome Extensions.';
+          restart.disabled=false;
+        }
+      });
+      header.append(title,refresh,external,close);panel.append(header,frame,footer,restart);shadow.append(style,panel);
       for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','auxclick','dblclick','keydown','keyup'])host.addEventListener(type,e=>e.stopPropagation());
       const state={host,frame,title,external,close,trigger,tail:null};
       const dismiss=()=>{host.remove();if(state.trigger?.isConnected)state.trigger.focus();overlay=null;};

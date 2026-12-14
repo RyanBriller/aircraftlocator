@@ -11,3 +11,14 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     .then(()=>respond({ok:true}),()=>respond({ok:false}));
   return true;
 });
+
+// Only our top-level FSP content script can request a restart.
+chrome.runtime.onMessage.addListener((message,sender,respond)=>{
+  if(message?.type!=='rmfs-locate-restart'||sender.id!==chrome.runtime.id||sender.frameId!==0||!sender.tab)return false;
+  let origin;try{origin=new URL(sender.url).origin;}catch{return false;}
+  if(origin!=='https://app.flightschedulepro.com')return false;
+  respond({ok:true});
+  // Let the map show reconnection instructions before invalidating its context.
+  setTimeout(()=>chrome.runtime.reload(),250);
+  return false;
+});

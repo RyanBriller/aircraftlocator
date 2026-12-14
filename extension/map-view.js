@@ -62,10 +62,33 @@
       if(response?.town)apiTown={key,text:response.town,time:Date.now()};
     }).catch(()=>{}).finally(()=>{pending=false;});
   }
+  const weather=document.createElement('button');
+  weather.type='button';weather.id='rmfs-locate-weather';
+  weather.style.cssText='position:fixed;left:14px;bottom:65px;z-index:100000;padding:10px 14px;border:1px solid #fff;border-radius:13px;background:#fffffff2;color:#203340;font:14px system-ui;box-shadow:0 5px 14px #142e4320;cursor:pointer';
+  function radarControl(){
+    const label=[...document.querySelectorAll('.layer-switcher label')].find(el=>el.textContent.trim()==='NEXRAD');
+    const input=label?.htmlFor?document.getElementById(label.htmlFor):null;
+    return input?.type==='checkbox'?input:null;
+  }
+  function syncWeather(){
+    const input=radarControl(),on=Boolean(input?.checked);
+    weather.disabled=!input||input.disabled;
+    weather.textContent=input?(on?'Weather: On':'Weather: Off'):'Weather unavailable';
+    weather.setAttribute('aria-pressed',String(on));
+    weather.title='Toggle NEXRAD precipitation radar';
+    weather.style.background=on?'#01456a':'#fffffff2';weather.style.color=on?'#fff':'#203340';
+  }
+  weather.addEventListener('click',event=>{
+    event.stopPropagation();const input=radarControl();
+    if(input&&!input.disabled)input.click();
+    syncWeather();
+  });
   const read = id => document.getElementById(id)?.textContent?.trim() || '';
   function update() {
     if (!document.body) return;
     if (!summary.isConnected) document.body.append(summary);
+    if (!weather.isConnected) document.body.append(weather);
+    syncWeather();
     const result = globalThis.rmfsLocateDistance.display({
       position: read('selected_position'), seen: read('selected_seen_pos'),
       epoch: read('selected_pos_epoch')

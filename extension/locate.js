@@ -177,6 +177,7 @@
       const title=document.createElement('strong');
       const external=document.createElement('a');external.textContent='Open tab';external.target='_blank';external.rel='noopener noreferrer';external.referrerPolicy='no-referrer';
       const refresh=document.createElement('button');refresh.type='button';refresh.textContent='Refresh';refresh.title='Reload just this map';
+      const pireps=document.createElement('a');pireps.textContent='PIREPs';pireps.href='https://aviationweather.gov/data/pirep/';pireps.target='_blank';pireps.rel='noopener noreferrer';pireps.title='Open Aviation Weather Center pilot reports in a new tab';
       const close=document.createElement('button');close.type='button';close.textContent='Close';
       const frame=document.createElement('iframe');frame.referrerPolicy='no-referrer';frame.setAttribute('allow','geolocation \'none\'; camera \'none\'; microphone \'none\'');
       const footer=document.createElement('footer');footer.hidden=true;
@@ -196,7 +197,7 @@
           restart.disabled=false;
         }
       });
-      header.append(title,refresh,external,close);panel.append(header,frame,footer,restart);shadow.append(style,panel);
+      header.append(title,refresh,pireps,external,close);panel.append(header,frame,footer,restart);shadow.append(style,panel);
       for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','auxclick','dblclick','keydown','keyup'])host.addEventListener(type,e=>e.stopPropagation());
       const state={host,frame,title,external,close,trigger,tail:null};
       const dismiss=()=>{host.remove();if(state.trigger?.isConnected)state.trigger.focus();overlay=null;};
